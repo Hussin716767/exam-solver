@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>بنك التجميعات والبحث الذكي</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --bank-badge: #dcfce7;
+      --bank-text: #166534;
+      --ai-badge: #fef3c7;
+      --ai-text: #92400e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 820px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .header h1 {
+      margin: 0 0 8px;
+      font-size: 1.7rem;
+    }
+
+    .header p {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.15rem;
+    }
+
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 220px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 1rem;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--primary);
+    }
+
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 0.98rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    button:hover {
+      background: var(--primary-hover);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .upload-box {
+      border: 2px dashed #cbd5e1;
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      background: #f8fafc;
+    }
+
+    .preview-img {
+      max-width: 100%;
+      max-height: 260px;
+      margin-top: 12px;
+      border-radius: 10px;
+      display: none;
+    }
+
+    .result-item {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-top: 12px;
+      background: #fafafa;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .badge-bank {
+      background: var(--bank-badge);
+      color: var(--bank-text);
+    }
+
+    .badge-ai {
+      background: var(--ai-badge);
+      color: var(--ai-text);
+    }
+
+    .meta {
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    .status {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>باحث التجميعات والحل الذكي</h1>
+      <p>ابحث في أسئلة التجميعات أو ارفع صورة سؤال الاختبار للحصول على الحل</p>
+    </div>
+
+    <!-- 1. البحث النصي -->
+    <div class="card">
+      <h2>البحث في التجميعات</h2>
+      <div class="row">
+        <input id="searchInput" type="text" placeholder="اكتب كلمة أو جزءاً من السؤال..." />
+        <button id="searchBtn" type="button">بحث</button>
+      </div>
+      <div id="searchStatus" class="status"></div>
+      <div id="searchResults"></div>
+    </div>
+
+    <!-- 2. رفع صورة السؤال -->
+    <div class="card">
+      <h2>إرسال صورة سؤال الاختبار</h2>
+      <div class="upload-box">
+        <input id="imageInput" type="file" accept="image/*" />
+        <br />
+        <img id="previewImg" class="preview-img" alt="معاينة صورة السؤال" />
+      </div>
+      <div class="row" style="margin-top: 12px;">
+        <button id="solveImageBtn" type="button" disabled>ابحث عن الحل أو حله بالذكاء الاصطناعي</button>
+      </div>
+      <div id="imageStatus" class="status"></div>
+      <div id="imageResult"></div>
+    </div>
+  </div>
+
+  <script>
+    let questionsBank = [];
+    let selectedImageBase64 = null;
+    let selectedImageMime = null;
+
+    const searchInput = document.getElementById("searchInput");
+    const searchBtn = document.getElementById("searchBtn");
+    const searchStatus = document.getElementById("searchStatus");
+    const searchResults = document.getElementById("searchResults");
+
+    const imageInput = document.getElementById("imageInput");
+    const previewImg = document.getElementById("previewImg");
+    const solveImageBtn = document.getElementById("solveImageBtn");
+    const imageStatus = document.getElementById("imageStatus");
+    const imageResult = document.getElementById("imageResult");
+
+    async function loadQuestionsBank() {
+      try {
+        const res = await fetch("./questions_bank.json");
+        if (!res.ok) throw new Error("لم يتم العثور على questions_bank.json");
+        questionsBank = await res.json();
+        searchStatus.textContent = `تم تحميل ${questionsBank.length} سؤالاً من التجميعات.`;
+      } catch (err) {
+        searchStatus.textContent = "ملاحظة: أضف ملف questions_bank.json بجانب الصفحة لتفعيل البحث المباشر.";
+      }
+    }
+
+    function escapeHtml(text = "") {
+      return String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function renderResultCard(targetEl, item, sourceType) {
+      const badgeClass = sourceType === "bank" ? "badge-bank" : "badge-ai";
+      const badgeText = sourceType === "bank" ? "من التجميعات" : "حل عبر الذكاء الاصطناعي";
+
+      const optionsHtml = Array.isArray(item.options) && item.options.length
+        ? `<ul>${item.options.map(opt => `<li>${escapeHtml(opt)}</li>`).join("")}</ul>`
+        : "";
+
+      const metaText = sourceType === "bank"
+        ? `المصدر: ${escapeHtml(item.source || "تجميعة")} — صفحة ${escapeHtml(item.page || "-")}`
+        : "تم توليد هذا الحل بواسطة الذكاء الاصطناعي لعدم وجود تطابق مباشر في التجميعات.";
+
+      targetEl.innerHTML = `
+        <div class="result-item">
+          <span class="badge ${badgeClass}">${badgeText}</span>
+          <div><strong>السؤال:</strong> ${escapeHtml(item.question)}</div>
+          ${optionsHtml}
+          <div style="margin-top: 8px;"><strong>الإجابة / الحل:</strong> ${escapeHtml(item.answer || "غير متوفر")}</div>
+          <div class="meta">${metaText}</div>
+        </div>
+      `;
+    }
+
+    function handleTextSearch() {
+      const query = searchInput.value.trim().toLowerCase();
+      searchResults.innerHTML = "";
+
+      if (!query) {
+        searchStatus.textContent = "اكتب نصاً للبحث أولاً.";
+        return;
+      }
+
+      const matches = questionsBank.filter(q =>
+        (q.question || "").toLowerCase().includes(query) ||
+        (q.answer || "").toLowerCase().includes(query) ||
+        (Array.isArray(q.options) && q.options.some(o => o.toLowerCase().includes(query)))
+      );
+
+      if (!matches.length) {
+        searchStatus.textContent = "لم يتم العثور على نتائج مطابقة في التجميعات.";
+        return;
+      }
+
+      searchStatus.textContent = `تم العثور على ${matches.length} نتيجة:`;
+      searchResults.innerHTML = matches.slice(0, 15).map(item => {
+        const optionsHtml = Array.isArray(item.options) && item.options.length
+          ? `<ul>${item.options.map(opt => `<li>${escapeHtml(opt)}</li>`).join("")}</ul>`
+          : "";
+        return `
+          <div class="result-item">
+            <span class="badge badge-bank">من التجميعات</span>
+            <div><strong>السؤال:</strong> ${escapeHtml(item.question)}</div>
+            ${optionsHtml}
+            <div style="margin-top: 8px;"><strong>الإجابة:</strong> ${escapeHtml(item.answer || "غير متوفرة")}</div>
+            <div class="meta">المصدر: ${escapeHtml(item.source || "تجميعة")} — صفحة ${escapeHtml(item.page || "-")}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    searchBtn.addEventListener("click", handleTextSearch);
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") handleTextSearch();
+    });
+
+    imageInput.addEventListener("change", () => {
+      const file = imageInput.files?.[0];
+      if (!file) {
+        solveImageBtn.disabled = true;
+        previewImg.style.display = "none";
+        return;
+      }
+
+      selectedImageMime = file.type || "image/jpeg";
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        previewImg.src = dataUrl;
+        previewImg.style.display = "block";
+        selectedImageBase64 = dataUrl.split(",")[1];
+        solveImageBtn.disabled = false;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    solveImageBtn.addEventListener("click", async () => {
+      if (!selectedImageBase64) return;
+
+      solveImageBtn.disabled = true;
+      imageStatus.textContent = "جاري قراءة السؤال والبحث في التجميعات...";
+      imageResult.innerHTML = "";
+
+      try {
+        const res = await fetch("/.netlify/functions/solve-question", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            imageBase64: selectedImageBase64,
+            mimeType: selectedImageMime,
+            questionsBank
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "حدث خطأ أثناء معالجة الصورة");
+
+        imageStatus.textContent = "تمت المعالجة بنجاح.";
+        renderResultCard(imageResult, data.item, data.sourceType);
+      } catch (err) {
+        imageStatus.textContent = `تعذر حل السؤال الآن: ${err.message}`;
+      } finally {
+        solveImageBtn.disabled = false;
+      }
+    });
+
+    loadQuestionsBank();
+  </script>
+</body>
+</html>
