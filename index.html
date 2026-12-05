@@ -321,21 +321,41 @@
       imageResult.innerHTML = "";
 
       try {
-        const res = await fetch("/.netlify/functions/solve-question", {
+        const res = await fetch("/api/solve-question", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
           body: JSON.stringify({
             imageBase64: selectedImageBase64,
-            mimeType: selectedImageMime,
-            questionsBank
+            mimeType: selectedImageMime
           })
         });
 
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "حدث خطأ أثناء معالجة الصورة");
+        if (!res.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+          if (res.status === 401 || res.status === 403 || res.redirected) {
+            throw new Error("تعذر الوصول إلى خدمة الحل. حدّث الصفحة وسجّل الدخول إلى الموقع مجددًا إن طُلب منك ذلك.");
+          }
+          throw new Error(`خدمة الحل غير متاحة حاليًا (رمز ${res.status}). حاول مرة أخرى لاحقًا.`);
+        }
+
+        let data;
+        try {
+          data = await res.json();
+        } catch {
+          throw new Error("وصل رد غير صالح من خدمة الحل. حاول مرة أخرى لاحقًا.");
+        }
+        if (!res.ok) throw new Error(data?.error || "حدث خطأ أثناء معالجة الصورة");
+        if (typeof data?.answer !== "string" || !data.answer.trim()) {
+          throw new Error("لم تصل إجابة صالحة من خدمة الحل. حاول مرة أخرى.");
+        }
 
         imageStatus.textContent = "تمت المعالجة بنجاح.";
-        renderResultCard(imageResult, data.item, data.sourceType);
+        renderResultCard(imageResult, {
+          question: "السؤال المرفق في الصورة",
+          answer: data.answer
+        }, "ai");
       } catch (err) {
         imageStatus.textContent = `تعذر حل السؤال الآن: ${err.message}`;
       } finally {

@@ -1,0 +1,12 @@
+[build]
+  publish = "."
+
+[functions]
+  directory = "netlify/functions"
+  included_files = ["questions_bank.json"]
+
+[[redirects]]
+  from = "/api/solve-question"
+  to = "/.netlify/functions/solve-question"
+  status = 200
+  force = true

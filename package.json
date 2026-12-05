@@ -1,5 +1,12 @@
 {
   "name": "questions-bank-solver",
   "version": "1.0.0",
-  "private": true
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs"
+  },
+  "dependencies": {
+    "@google/genai": "^3.7.0"
+  }
 }
