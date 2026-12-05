@@ -1,12 +1,6 @@
-const fs = require("fs");
-const path = require("path");
-
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "Content-Type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Content-Type": "application/json; charset=utf-8",
-};
+import fs from "node:fs";
+import path from "node:path";
+import { GoogleGenAI } from "@google/genai";
 
 function loadQuestionsBank() {
   try {
@@ -16,8 +10,8 @@ function loadQuestionsBank() {
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? parsed : parsed.questions || [];
     }
-  } catch (err) {
-    console.error("Failed to read questions_bank.json:", err);
+  } catch {
+    console.error("Failed to read questions_bank.json.");
   }
   return [];
 }
@@ -46,42 +40,48 @@ function findMatchingBankItems(questionText, bank) {
     .map((entry) => entry.item);
 }
 
-exports.handler = async (event) => {
-  if (event.httpMethod === "OPTIONS") {
-    return { statusCode: 204, headers: CORS_HEADERS, body: "" };
+export default async (req) => {
+  const headers = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Content-Type": "application/json; charset=utf-8",
+  };
+  const json = (body, status = 200) => Response.json(body, { status, headers });
+
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers });
   }
 
-  if (event.httpMethod !== "POST") {
-    return {
-      statusCode: 405,
-      headers: CORS_HEADERS,
-      body: JSON.stringify({ error: "Method Not Allowed. Use POST." }),
-    };
+  if (req.method !== "POST") {
+    return json({ error: "Method Not Allowed. Use POST." }, 405);
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    return {
-      statusCode: 500,
-      headers: CORS_HEADERS,
-      body: JSON.stringify({
-        error: "GEMINI_API_KEY is not configured in Netlify Environment Variables.",
-      }),
-    };
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "Please provide a valid JSON request body." }, 400);
   }
 
   try {
-    const body = JSON.parse(event.body || "{}");
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json({ error: "Please provide a valid JSON request body." }, 400);
+    }
+    if (
+      (body.question != null && typeof body.question !== "string") ||
+      (body.prompt != null && typeof body.prompt !== "string") ||
+      (body.imageBase64 != null && typeof body.imageBase64 !== "string") ||
+      (body.mimeType != null && typeof body.mimeType !== "string")
+    ) {
+      return json({ error: "Question, image, and MIME type must be strings." }, 400);
+    }
     const question = (body.question || body.prompt || "").trim();
     const imageBase64 = body.imageBase64 || null;
     const mimeType = body.mimeType || "image/jpeg";
 
     if (!question && !imageBase64) {
-      return {
-        statusCode: 400,
-        headers: CORS_HEADERS,
-        body: JSON.stringify({ error: "Please provide a question text or an image." }),
-      };
+      return json({ error: "Please provide a question text or an image." }, 400);
     }
 
     const bank = loadQuestionsBank();
@@ -109,54 +109,23 @@ exports.handler = async (event) => {
       });
     }
 
-    const modelName = "gemini-2.5-flash";
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-    const geminiRes = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts }],
-      }),
+    const ai = new GoogleGenAI({});
+    const result = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: [{ role: "user", parts }],
     });
 
-    const geminiData = await geminiRes.json();
+    const answer = result.text?.trim() || "لم يتم استلام نص إجابة.";
 
-    if (!geminiRes.ok) {
-      return {
-        statusCode: geminiRes.status,
-        headers: CORS_HEADERS,
-        body: JSON.stringify({
-          error: geminiData?.error?.message || "Gemini API request failed.",
-          details: geminiData,
-        }),
-      };
-    }
-
-    const answer =
-      geminiData?.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text || "")
-        .join("\n")
-        .trim() || "لم يتم استلام نص إجابة.";
-
-    return {
-      statusCode: 200,
-      headers: CORS_HEADERS,
-      body: JSON.stringify({
-        answer,
-        matchedFromBank: matchedItems.length > 0,
-        matchesCount: matchedItems.length,
-      }),
-    };
+    return json({
+      answer,
+      matchedFromBank: matchedItems.length > 0,
+      matchesCount: matchedItems.length,
+    });
   } catch (err) {
-    console.error("Function error:", err);
-    return {
-      statusCode: 500,
-      headers: CORS_HEADERS,
-      body: JSON.stringify({
-        error: "Internal server error while solving question.",
-        message: err.message,
-      }),
-    };
+    const status = Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599
+      ? err.status
+      : 500;
+    return json({ error: "تعذر حل السؤال حاليًا. حاول مرة أخرى لاحقًا." }, status);
   }
 };
