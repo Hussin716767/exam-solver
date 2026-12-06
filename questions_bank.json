@@ -1,5 +1,8 @@
 [
   {
+    "id": "q-1",
+    "university": "general",
+    "subject": "عام",
     "question": "ما هي عاصمة المملكة العربية السعودية؟",
     "options": [
       "جدة",
@@ -12,6 +15,9 @@
     "page": "1"
   },
   {
+    "id": "q-2",
+    "university": "general",
+    "subject": "تقنية",
     "question": "أي من التالي يُعد من لغات البرمجة المستخدمة في صفحات الويب؟",
     "options": [
       "HTML",
@@ -24,6 +30,9 @@
     "page": "4"
   },
   {
+    "id": "q-3",
+    "university": "general",
+    "subject": "أساسيات",
     "question": "ما ناتج ضرب 12 في 8؟",
     "options": [
       "84",
