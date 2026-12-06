@@ -234,7 +234,6 @@
       border-radius: 10px;
       background: #f1f5f9;
       border-right: 4px solid var(--primary);
-      white-space: pre-wrap;
       font-size: 0.97rem;
       display: none;
     }
@@ -369,8 +368,15 @@
     footer {
       text-align: center;
       color: var(--muted);
-      font-size: 0.85rem;
-      padding: 1rem;
+      font-size: 0.86rem;
+      padding: 1.25rem 1rem 1.75rem;
+      line-height: 1.8;
+    }
+
+    .supervision-note {
+      margin-top: 0.25rem;
+      font-weight: 600;
+      color: var(--text);
     }
 
     @media (max-width: 600px) {
@@ -453,7 +459,8 @@
   </main>
 
   <footer>
-    منصة صديق الطالب الجامعي &copy; 2026
+    <div>منصة صديق الطالب الجامعي &copy; 2026</div>
+    <div class="supervision-note">إشراف ومتابعة: أ/ حسين وبمشاركة نخبة من الزملاء المتخصصين لضمان جودة التجميعات ودقة الشروحات.</div>
   </footer>
 
   <script>
@@ -628,6 +635,16 @@
         .replace(/"/g, "&quot;");
     }
 
+    function formatAnswerHtml(rawText) {
+      if (!rawText) return "";
+
+      let safe = escapeHtml(String(rawText));
+      safe = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      safe = safe.replace(/\r?\n/g, "<br>");
+
+      return safe;
+    }
+
     // معالجة رفع الصورة
     imageInput.addEventListener("change", (e) => {
       const file = e.target.files?.[0];
@@ -691,7 +708,7 @@
         }
 
         answerBox.className = "answer-box visible";
-        answerBox.textContent = data.answer || "لم يتم استلام إجابة.";
+        answerBox.innerHTML = formatAnswerHtml(data.answer || "لم يتم استلام إجابة.");
 
         if (data.matchedFromBank) {
           const badge = document.createElement("div");
@@ -739,3 +756,4 @@
   </script>
 </body>
 </html>
+ 
