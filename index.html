@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>بنك التجميعات والبحث الذكي</title>
+  <title>بنك التجميعات والحل الذكي وفيديوهات الشرح</title>
   <style>
     :root {
       --bg: #f4f6fb;
@@ -19,6 +19,8 @@
       --bank-text: #166534;
       --ai-badge: #fef3c7;
       --ai-text: #92400e;
+      --vid-badge: #e0e7ff;
+      --vid-text: #3730a3;
     }
 
     * { box-sizing: border-box; }
@@ -72,17 +74,21 @@
       flex-wrap: wrap;
     }
 
-    input[type="text"] {
+    input[type="text"],
+    select {
       flex: 1;
-      min-width: 220px;
+      min-width: 200px;
       padding: 12px 14px;
       border: 1px solid var(--border);
       border-radius: 10px;
       font-size: 1rem;
       outline: none;
+      background: #fff;
+      color: var(--text);
     }
 
-    input[type="text"]:focus {
+    input[type="text"]:focus,
+    select:focus {
       border-color: var(--primary);
     }
 
@@ -130,13 +136,38 @@
       display: none;
     }
 
-    .result-item {
+    .result-item,
+    .video-card {
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 16px;
       margin-top: 12px;
       background: #fafafa;
       white-space: pre-line;
+    }
+
+    .video-card {
+      white-space: normal;
+      background: #fcfcfd;
+    }
+
+    .video-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 6px 0;
+    }
+
+    .video-desc {
+      color: var(--muted);
+      font-size: 0.94rem;
+      margin-bottom: 10px;
+    }
+
+    video {
+      width: 100%;
+      max-height: 420px;
+      border-radius: 10px;
+      background: #000;
     }
 
     .badge {
@@ -156,6 +187,11 @@
     .badge-ai {
       background: var(--ai-badge);
       color: var(--ai-text);
+    }
+
+    .badge-video {
+      background: var(--vid-badge);
+      color: var(--vid-text);
     }
 
     .meta {
@@ -183,7 +219,7 @@
   <div class="container">
     <div class="header">
       <h1>باحث التجميعات والحل الذكي</h1>
-      <p>ابحث في أسئلة التجميعات أو اكتب سؤالك أو ارفع صورة سؤال الاختبار للحصول على الحل</p>
+      <p>ابحث في أسئلة التجميعات، اكتب سؤالك، ارفع صورة سؤال، أو شاهد فيديوهات شرح المواد</p>
     </div>
 
     <!-- 1. البحث النصي والحل بالذكاء الاصطناعي -->
@@ -212,10 +248,25 @@
       <div id="imageStatus" class="status"></div>
       <div id="imageResult"></div>
     </div>
+
+    <!-- 3. فيديوهات شرح المواد -->
+    <div class="card">
+      <h2>فيديوهات شرح المواد</h2>
+      <div class="row">
+        <select id="subjectFilter">
+          <option value="ALL">كل المواد</option>
+        </select>
+        <input id="videoSearchInput" type="text" placeholder="ابحث باسم الدرس أو الشرح..." />
+        <button id="videoFilterBtn" type="button">عرض</button>
+      </div>
+      <div id="videoStatus" class="status"></div>
+      <div id="videoList"></div>
+    </div>
   </div>
 
   <script>
     let questionsBank = [];
+    let videosBank = [];
     let selectedImageBase64 = null;
     let selectedImageMime = null;
 
@@ -231,6 +282,24 @@
     const imageStatus = document.getElementById("imageStatus");
     const imageResult = document.getElementById("imageResult");
 
+    const subjectFilter = document.getElementById("subjectFilter");
+    const videoSearchInput = document.getElementById("videoSearchInput");
+    const videoFilterBtn = document.getElementById("videoFilterBtn");
+    const videoStatus = document.getElementById("videoStatus");
+    const videoList = document.getElementById("videoList");
+
+    function escapeHtml(text = "") {
+      return String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function escapeAttr(url = "") {
+      return String(url).replace(/"/g, "&quot;");
+    }
+
     async function loadQuestionsBank() {
       try {
         const res = await fetch("./questions_bank.json");
@@ -238,16 +307,77 @@
         const data = await res.json();
         questionsBank = Array.isArray(data) ? data : (data.questions || []);
         searchStatus.textContent = `تم تحميل ${questionsBank.length} سؤالاً من التجميعات.`;
-      } catch (err) {
+      } catch {
         searchStatus.textContent = "ملاحظة: أضف ملف questions_bank.json بجانب الصفحة لتفعيل البحث المباشر، ويمكنك الحل بالذكاء الاصطناعي مباشرة.";
       }
     }
 
-    function escapeHtml(text = "") {
-      return String(text)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
+    function populateSubjects() {
+      const currentVal = subjectFilter.value;
+      const subjects = Array.from(
+        new Set(videosBank.map(v => (v.subject || "عام").trim()).filter(Boolean))
+      );
+      subjectFilter.innerHTML = `<option value="ALL">كل المواد</option>` +
+        subjects.map(sub => `<option value="${escapeAttr(sub)}">${escapeHtml(sub)}</option>`).join("");
+      if (subjects.includes(currentVal)) {
+        subjectFilter.value = currentVal;
+      }
+    }
+
+    function renderVideos() {
+      const selectedSubject = subjectFilter.value;
+      const query = videoSearchInput.value.trim().toLowerCase();
+
+      const filtered = videosBank.filter(v => {
+        const sub = (v.subject || "عام").trim();
+        const matchesSubject = selectedSubject === "ALL" || sub === selectedSubject;
+        const matchesText =
+          !query ||
+          (v.title || "").toLowerCase().includes(query) ||
+          (v.description || "").toLowerCase().includes(query) ||
+          sub.toLowerCase().includes(query);
+        return matchesSubject && matchesText;
+      });
+
+      if (!filtered.length) {
+        videoStatus.textContent = "لا توجد فيديوهات مطابقة للبحث أو المادة المختارة حالياً.";
+        videoList.innerHTML = "";
+        return;
+      }
+
+      videoStatus.textContent = `عدد الفيديوهات المعروضة: ${filtered.length}`;
+      videoList.innerHTML = filtered.map(v => {
+        const videoUrl = (v.videoUrl || v.url || "").trim();
+        const posterAttr = v.poster ? ` poster="${escapeAttr(v.poster)}"` : "";
+        const playerHtml = videoUrl
+          ? `<video controls preload="metadata" playsinline${posterAttr}><source src="${escapeAttr(videoUrl)}" type="video/mp4" />متصفحك لا يدعم تشغيل الفيديو المباشر.</video>`
+          : `<div class="meta">لم يُضف رابط فيديو مباشر لهذا الدرس بعد.</div>`;
+
+        return `
+          <div class="video-card">
+            <span class="badge badge-video">${escapeHtml(v.subject || "شرح مادة")}</span>
+            <div class="video-title">${escapeHtml(v.title || "درس بدون عنوان")}</div>
+            ${v.description ? `<div class="video-desc">${escapeHtml(v.description)}</div>` : ""}
+            ${playerHtml}
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function loadVideosBank() {
+      try {
+        const res = await fetch("./videos_bank.json");
+        if (!res.ok) throw new Error("لم يتم العثور على videos_bank.json");
+        const data = await res.json();
+        videosBank = Array.isArray(data) ? data : (data.videos || []);
+        populateSubjects();
+        renderVideos();
+      } catch {
+        videosBank = [];
+        populateSubjects();
+        videoStatus.textContent = "أضف ملف videos_bank.json في المستودع لإظهار فيديوهات الشرح المباشرة للطلاب.";
+        videoList.innerHTML = "";
+      }
     }
 
     function renderResultCard(targetEl, item, sourceType) {
@@ -385,6 +515,12 @@
       if (e.key === "Enter") handleTextSearch();
     });
 
+    videoFilterBtn.addEventListener("click", renderVideos);
+    subjectFilter.addEventListener("change", renderVideos);
+    videoSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") renderVideos();
+    });
+
     imageInput.addEventListener("change", () => {
       const file = imageInput.files?.[0];
       if (!file) {
@@ -431,6 +567,7 @@
     });
 
     loadQuestionsBank();
+    loadVideosBank();
   </script>
 </body>
 </html>
