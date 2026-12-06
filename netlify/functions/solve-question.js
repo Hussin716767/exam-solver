@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
 
+const MAX_IMAGE_BASE64_LENGTH = 8 * 1024 * 1024; // ~6MB decoded limit safety guard
+
 function loadQuestionsBank() {
   try {
     const bankPath = path.resolve(process.cwd(), "questions_bank.json");
@@ -10,8 +12,8 @@ function loadQuestionsBank() {
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? parsed : parsed.questions || [];
     }
-  } catch {
-    console.error("Failed to read questions_bank.json.");
+  } catch (err) {
+    console.error("Failed to read questions_bank.json:", err?.message || err);
   }
   return [];
 }
@@ -57,16 +59,23 @@ export default async (req) => {
     return json({ error: "Method Not Allowed. Use POST." }, 405);
   }
 
+  if (!process.env.GEMINI_API_KEY) {
+    return json(
+      { error: "إعداد مفتاح الذكاء الاصطناعي (GEMINI_API_KEY) غير مكتمل في الخادم." },
+      500
+    );
+  }
+
   let body;
   try {
     body = await req.json();
   } catch {
-    return json({ error: "Please provide a valid JSON request body." }, 400);
+    return json({ error: "يرجى إرسال طلب بصيغة JSON صحيحة." }, 400);
   }
 
   try {
     if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return json({ error: "Please provide a valid JSON request body." }, 400);
+      return json({ error: "يرجى إرسال طلب بصيغة JSON صحيحة." }, 400);
     }
     if (
       (body.question != null && typeof body.question !== "string") ||
@@ -74,33 +83,46 @@ export default async (req) => {
       (body.imageBase64 != null && typeof body.imageBase64 !== "string") ||
       (body.mimeType != null && typeof body.mimeType !== "string")
     ) {
-      return json({ error: "Question, image, and MIME type must be strings." }, 400);
+      return json({ error: "يجب أن تكون حقول السؤال والصورة ونوع الملف نصوصاً صحيحة." }, 400);
     }
+
     const question = (body.question || body.prompt || "").trim();
-    const imageBase64 = body.imageBase64 || null;
-    const mimeType = body.mimeType || "image/jpeg";
+    const rawImage = (body.imageBase64 || "").trim();
+    const imageBase64 = rawImage ? rawImage : null;
+    const mimeType = (body.mimeType || "image/jpeg").trim();
 
     if (!question && !imageBase64) {
-      return json({ error: "Please provide a question text or an image." }, 400);
+      return json({ error: "يرجى إدخال نص السؤال أو إرفاق صورة للسؤال." }, 400);
+    }
+
+    const cleanBase64 = imageBase64
+      ? imageBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "")
+      : null;
+
+    if (cleanBase64 && cleanBase64.length > MAX_IMAGE_BASE64_LENGTH) {
+      return json({ error: "حجم الصورة كبير جداً، يرجى ضغط الصورة وإعادة المحاولة." }, 400);
     }
 
     const bank = loadQuestionsBank();
     const matchedItems = findMatchingBankItems(question, bank);
 
     const parts = [];
-    let systemPrompt =
-      "أنت مساعد أكاديمي دقيق. أجب عن السؤال بوضوح واختصار مع ذكر الإجابة النهائية وشرح مبسط، وباللغة نفسها التي كُتب بها السؤال.";
+    let systemPrompt = [
+      "أنت مساعد أكاديمي دقيق وموثوق لطلاب الجامعات.",
+      "أجب عن السؤال بوضوح واختصار: ابدأ بالإجابة النهائية المباشرة، ثم اذكر شرحاً مبسطاً يوضح السبب.",
+      "استخدم اللغة نفسها التي كُتب بها السؤال.",
+      "إذا وُجدت مراجع مطابقة في بنك الأسئلة، فاعتمد عليها كمرجع أولي مع التأكد من دقة الإجابة."
+    ].join("\n");
 
     if (matchedItems.length > 0) {
       systemPrompt += `\n\nمراجع محتملة من بنك الأسئلة:\n${JSON.stringify(matchedItems, null, 2)}`;
     }
 
     parts.push({
-      text: `${systemPrompt}\n\nالسؤال:\n${question || "حل السؤال الظاهر في الصورة بدقة."}`,
+      text: `${systemPrompt}\n\nالسؤال:\n${question || "حل السؤال الظاهر في الصورة بدقة ووضوح."}`,
     });
 
-    if (imageBase64) {
-      const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "");
+    if (cleanBase64) {
       parts.push({
         inlineData: {
           mimeType,
@@ -109,11 +131,9 @@ export default async (req) => {
       });
     }
 
-    const ai = new GoogleGenAI({});
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const result = await ai.models.generateContent({
       model: "gemini-3.5-flash-lite",
-
-
       contents: [{ role: "user", parts }],
     });
 
@@ -130,6 +150,9 @@ export default async (req) => {
         ? err.status
         : 500;
     const details = err?.message || String(err);
-    return json({ error: `تعذر حل السؤال حاليًا (${details}). حاول مرة أخرى لاحقًا.` }, status);
+    return json(
+      { error: `تعذر حل السؤال حاليًا (${details}). حاول مرة أخرى لاحقًا.` },
+      status
+    );
   }
 };
