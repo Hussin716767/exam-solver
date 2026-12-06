@@ -10,6 +10,8 @@
       --card: #ffffff;
       --primary: #1d4ed8;
       --primary-hover: #1e40af;
+      --secondary: #0f766e;
+      --secondary-hover: #115e59;
       --text: #111827;
       --muted: #6b7280;
       --border: #e5e7eb;
@@ -99,6 +101,14 @@
       background: var(--primary-hover);
     }
 
+    button.ai-btn {
+      background: var(--secondary);
+    }
+
+    button.ai-btn:hover {
+      background: var(--secondary-hover);
+    }
+
     button:disabled {
       opacity: 0.6;
       cursor: not-allowed;
@@ -126,6 +136,7 @@
       padding: 16px;
       margin-top: 12px;
       background: #fafafa;
+      white-space: pre-line;
     }
 
     .badge {
@@ -158,21 +169,30 @@
       font-size: 0.95rem;
       margin-top: 10px;
     }
+
+    .no-match-box {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
       <h1>باحث التجميعات والحل الذكي</h1>
-      <p>ابحث في أسئلة التجميعات أو ارفع صورة سؤال الاختبار للحصول على الحل</p>
+      <p>ابحث في أسئلة التجميعات أو اكتب سؤالك أو ارفع صورة سؤال الاختبار للحصول على الحل</p>
     </div>
 
-    <!-- 1. البحث النصي -->
+    <!-- 1. البحث النصي والحل بالذكاء الاصطناعي -->
     <div class="card">
-      <h2>البحث في التجميعات</h2>
+      <h2>البحث في التجميعات أو حل السؤال نصياً</h2>
       <div class="row">
-        <input id="searchInput" type="text" placeholder="اكتب كلمة أو جزءاً من السؤال..." />
+        <input id="searchInput" type="text" placeholder="اكتب كلمة أو نص السؤال كاملاً..." />
         <button id="searchBtn" type="button">بحث</button>
+        <button id="solveTextBtn" type="button" class="ai-btn">حل بالذكاء الاصطناعي</button>
       </div>
       <div id="searchStatus" class="status"></div>
       <div id="searchResults"></div>
@@ -201,6 +221,7 @@
 
     const searchInput = document.getElementById("searchInput");
     const searchBtn = document.getElementById("searchBtn");
+    const solveTextBtn = document.getElementById("solveTextBtn");
     const searchStatus = document.getElementById("searchStatus");
     const searchResults = document.getElementById("searchResults");
 
@@ -214,10 +235,11 @@
       try {
         const res = await fetch("./questions_bank.json");
         if (!res.ok) throw new Error("لم يتم العثور على questions_bank.json");
-        questionsBank = await res.json();
+        const data = await res.json();
+        questionsBank = Array.isArray(data) ? data : (data.questions || []);
         searchStatus.textContent = `تم تحميل ${questionsBank.length} سؤالاً من التجميعات.`;
       } catch (err) {
-        searchStatus.textContent = "ملاحظة: أضف ملف questions_bank.json بجانب الصفحة لتفعيل البحث المباشر.";
+        searchStatus.textContent = "ملاحظة: أضف ملف questions_bank.json بجانب الصفحة لتفعيل البحث المباشر، ويمكنك الحل بالذكاء الاصطناعي مباشرة.";
       }
     }
 
@@ -238,7 +260,7 @@
 
       const metaText = sourceType === "bank"
         ? `المصدر: ${escapeHtml(item.source || "تجميعة")} — صفحة ${escapeHtml(item.page || "-")}`
-        : "تم توليد هذا الحل بواسطة الذكاء الاصطناعي لعدم وجود تطابق مباشر في التجميعات.";
+        : "تم توليد هذا الحل بواسطة الذكاء الاصطناعي.";
 
       targetEl.innerHTML = `
         <div class="result-item">
@@ -251,23 +273,92 @@
       `;
     }
 
-    function handleTextSearch() {
-      const query = searchInput.value.trim().toLowerCase();
+    async function callSolverApi(payload) {
+      const res = await fetch("/api/solve-question", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+        if (res.status === 401 || res.status === 403 || res.redirected) {
+          throw new Error("تعذر الوصول إلى خدمة الحل. حدّث الصفحة وسجّل الدخول إلى الموقع مجددًا إن طُلب منك ذلك.");
+        }
+        throw new Error(`خدمة الحل غير متاحة حاليًا (رمز ${res.status}). حاول مرة أخرى لاحقًا.`);
+      }
+
+      let data;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error("وصل رد غير صالح من خدمة الحل. حاول مرة أخرى لاحقًا.");
+      }
+
+      if (!res.ok) throw new Error(data?.error || "حدث خطأ أثناء معالجة الطلب");
+      if (typeof data?.answer !== "string" || !data.answer.trim()) {
+        throw new Error("لم تصل إجابة صالحة من خدمة الحل. حاول مرة أخرى.");
+      }
+
+      return data;
+    }
+
+    async function handleSolveText() {
+      const query = searchInput.value.trim();
+      if (!query) {
+        searchStatus.textContent = "اكتب نص السؤال أولاً ليقوم الذكاء الاصطناعي بحله.";
+        return;
+      }
+
+      searchBtn.disabled = true;
+      solveTextBtn.disabled = true;
+      searchStatus.textContent = "جاري تحليل السؤال وحله بالذكاء الاصطناعي...";
       searchResults.innerHTML = "";
 
-      if (!query) {
+      try {
+        const data = await callSolverApi({ question: query });
+        searchStatus.textContent = "تم حل السؤال بالذكاء الاصطناعي بنجاح.";
+        renderResultCard(searchResults, {
+          question: query,
+          answer: data.answer
+        }, "ai");
+      } catch (err) {
+        searchStatus.textContent = `تعذر حل السؤال الآن: ${err.message}`;
+      } finally {
+        searchBtn.disabled = false;
+        solveTextBtn.disabled = false;
+      }
+    }
+
+    function handleTextSearch() {
+      const query = searchInput.value.trim();
+      const qLower = query.toLowerCase();
+      searchResults.innerHTML = "";
+
+      if (!qLower) {
         searchStatus.textContent = "اكتب نصاً للبحث أولاً.";
         return;
       }
 
       const matches = questionsBank.filter(q =>
-        (q.question || "").toLowerCase().includes(query) ||
-        (q.answer || "").toLowerCase().includes(query) ||
-        (Array.isArray(q.options) && q.options.some(o => o.toLowerCase().includes(query)))
+        (q.question || "").toLowerCase().includes(qLower) ||
+        (q.answer || "").toLowerCase().includes(qLower) ||
+        (Array.isArray(q.options) && q.options.some(o => String(o).toLowerCase().includes(qLower)))
       );
 
       if (!matches.length) {
         searchStatus.textContent = "لم يتم العثور على نتائج مطابقة في التجميعات.";
+        searchResults.innerHTML = `
+          <div class="no-match-box">
+            <div>هل تريد حل هذا السؤال مباشرة عبر الذكاء الاصطناعي؟</div>
+            <div style="margin-top: 10px;">
+              <button type="button" class="ai-btn" id="fallbackAiBtn">حل السؤال بالذكاء الاصطناعي</button>
+            </div>
+          </div>
+        `;
+        document.getElementById("fallbackAiBtn")?.addEventListener("click", handleSolveText);
         return;
       }
 
@@ -289,6 +380,7 @@
     }
 
     searchBtn.addEventListener("click", handleTextSearch);
+    solveTextBtn.addEventListener("click", handleSolveText);
     searchInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") handleTextSearch();
     });
@@ -321,35 +413,10 @@
       imageResult.innerHTML = "";
 
       try {
-        const res = await fetch("/api/solve-question", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Accept": "application/json"
-          },
-          body: JSON.stringify({
-            imageBase64: selectedImageBase64,
-            mimeType: selectedImageMime
-          })
+        const data = await callSolverApi({
+          imageBase64: selectedImageBase64,
+          mimeType: selectedImageMime
         });
-
-        if (!res.headers.get("content-type")?.toLowerCase().includes("application/json")) {
-          if (res.status === 401 || res.status === 403 || res.redirected) {
-            throw new Error("تعذر الوصول إلى خدمة الحل. حدّث الصفحة وسجّل الدخول إلى الموقع مجددًا إن طُلب منك ذلك.");
-          }
-          throw new Error(`خدمة الحل غير متاحة حاليًا (رمز ${res.status}). حاول مرة أخرى لاحقًا.`);
-        }
-
-        let data;
-        try {
-          data = await res.json();
-        } catch {
-          throw new Error("وصل رد غير صالح من خدمة الحل. حاول مرة أخرى لاحقًا.");
-        }
-        if (!res.ok) throw new Error(data?.error || "حدث خطأ أثناء معالجة الصورة");
-        if (typeof data?.answer !== "string" || !data.answer.trim()) {
-          throw new Error("لم تصل إجابة صالحة من خدمة الحل. حاول مرة أخرى.");
-        }
 
         imageStatus.textContent = "تمت المعالجة بنجاح.";
         renderResultCard(imageResult, {
