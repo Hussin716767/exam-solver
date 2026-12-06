@@ -21,6 +21,7 @@
       --ai-text: #92400e;
       --vid-badge: #e0e7ff;
       --vid-text: #3730a3;
+      --uni-soft: #eff6ff;
     }
 
     * { box-sizing: border-box; }
@@ -41,7 +42,7 @@
 
     .header {
       text-align: center;
-      margin-bottom: 24px;
+      margin-bottom: 20px;
     }
 
     .header h1 {
@@ -52,6 +53,20 @@
     .header p {
       margin: 0;
       color: var(--muted);
+    }
+
+    .uni-banner {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--uni-soft);
+      color: var(--primary);
+      border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      margin-bottom: 10px;
     }
 
     .card {
@@ -104,7 +119,7 @@
     }
 
     button:hover {
-      background: var(--primary-hover);
+      filter: brightness(0.92);
     }
 
     button.ai-btn {
@@ -113,6 +128,17 @@
 
     button.ai-btn:hover {
       background: var(--secondary-hover);
+    }
+
+    button.ghost-btn {
+      background: #f1f5f9;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    button.ghost-btn:hover {
+      background: #e2e8f0;
+      filter: none;
     }
 
     button:disabled {
@@ -177,6 +203,7 @@
       font-size: 0.82rem;
       font-weight: 700;
       margin-bottom: 8px;
+      margin-left: 6px;
     }
 
     .badge-bank {
@@ -192,6 +219,11 @@
     .badge-video {
       background: var(--vid-badge);
       color: var(--vid-text);
+    }
+
+    .badge-uni {
+      background: var(--uni-soft);
+      color: var(--primary);
     }
 
     .meta {
@@ -218,8 +250,21 @@
 <body>
   <div class="container">
     <div class="header">
-      <h1>باحث التجميعات والحل الذكي</h1>
-      <p>ابحث في أسئلة التجميعات، اكتب سؤالك، ارفع صورة سؤال، أو شاهد فيديوهات شرح المواد</p>
+      <div id="uniBanner" class="uni-banner">جميع الجامعات</div>
+      <h1 id="pageTitle">باحث التجميعات والحل الذكي</h1>
+      <p id="pageSubtitle">ابحث في أسئلة التجميعات، اكتب سؤالك، ارفع صورة سؤال، أو شاهد فيديوهات شرح المواد</p>
+    </div>
+
+    <!-- اختيار الجامعة -->
+    <div class="card">
+      <h2>اختر الجامعة</h2>
+      <div class="row">
+        <select id="universitySelect" aria-label="اختر الجامعة">
+          <option value="general">جميع الجامعات</option>
+        </select>
+        <button id="resetUniBtn" type="button" class="ghost-btn">عرض كل الجامعات</button>
+      </div>
+      <div id="uniStatus" class="status"></div>
     </div>
 
     <!-- 1. البحث النصي والحل بالذكاء الاصطناعي -->
@@ -265,10 +310,73 @@
   </div>
 
   <script>
+    const FALLBACK_UNIVERSITIES = [
+      {
+        id: "general",
+        name: "جميع الجامعات",
+        shortName: "الكل",
+        accent: "#1d4ed8",
+        tagline: "ابحث في أسئلة التجميعات، اكتب سؤالك، ارفع صورة سؤال، أو شاهد فيديوهات شرح المواد"
+      },
+      {
+        id: "uj",
+        name: "جامعة جدة",
+        shortName: "UJ",
+        accent: "#0284c7",
+        tagline: "تجميعات الاختبارات والشروحات المخصصة لطلاب جامعة جدة"
+      },
+      {
+        id: "jazanu",
+        name: "جامعة جازان",
+        shortName: "JazanU",
+        accent: "#0d9488",
+        tagline: "تجميعات الاختبارات والشروحات المخصصة لطلاب جامعة جازان"
+      },
+      {
+        id: "kau",
+        name: "جامعة الملك عبدالعزيز",
+        shortName: "KAU",
+        accent: "#1d4ed8",
+        tagline: "تجميعات الاختبارات وحلول المواد لطلاب جامعة الملك عبدالعزيز"
+      },
+      {
+        id: "ub",
+        name: "جامعة بيشة",
+        shortName: "UB",
+        accent: "#65a30d",
+        tagline: "تجميعات الاختبارات والشروحات المخصصة لطلاب جامعة بيشة"
+      },
+      {
+        id: "taibahu",
+        name: "جامعة طيبة",
+        shortName: "TaibahU",
+        accent: "#047857",
+        tagline: "تجميعات الاختبارات والشروحات المخصصة لطلاب جامعة طيبة"
+      },
+      {
+        id: "nu",
+        name: "جامعة نجران",
+        shortName: "NU",
+        accent: "#b45309",
+        tagline: "تجميعات الاختبارات والشروحات المخصصة لطلاب جامعة نجران"
+      }
+    ];
+
+    const UNI_STORAGE_KEY = "selected_university_id";
+
+    let universitiesList = [...FALLBACK_UNIVERSITIES];
+    let activeUniversity = FALLBACK_UNIVERSITIES[0];
     let questionsBank = [];
     let videosBank = [];
     let selectedImageBase64 = null;
     let selectedImageMime = null;
+
+    const uniBanner = document.getElementById("uniBanner");
+    const pageTitle = document.getElementById("pageTitle");
+    const pageSubtitle = document.getElementById("pageSubtitle");
+    const universitySelect = document.getElementById("universitySelect");
+    const resetUniBtn = document.getElementById("resetUniBtn");
+    const uniStatus = document.getElementById("uniStatus");
 
     const searchInput = document.getElementById("searchInput");
     const searchBtn = document.getElementById("searchBtn");
@@ -300,35 +408,170 @@
       return String(url).replace(/"/g, "&quot;");
     }
 
+    function normalizeKey(val = "") {
+      return String(val).trim().toLowerCase();
+    }
+
+    function findUniversityByParam(param) {
+      if (!param) return null;
+      const target = normalizeKey(param);
+      return universitiesList.find(
+        u =>
+          normalizeKey(u.id) === target ||
+          normalizeKey(u.shortName) === target ||
+          normalizeKey(u.name) === target
+      ) || null;
+    }
+
+    function matchesActiveUniversity(item) {
+      if (!activeUniversity || activeUniversity.id === "general") return true;
+      const itemUni = item?.university;
+      if (!itemUni || normalizeKey(itemUni) === "general" || normalizeKey(itemUni) === "all") {
+        return true;
+      }
+      const targetUni = findUniversityByParam(itemUni);
+      if (targetUni) {
+        return targetUni.id === activeUniversity.id;
+      }
+      return (
+        normalizeKey(itemUni) === normalizeKey(activeUniversity.id) ||
+        normalizeKey(itemUni) === normalizeKey(activeUniversity.name) ||
+        normalizeKey(itemUni) === normalizeKey(activeUniversity.shortName)
+      );
+    }
+
+    function getUniversityBadgeLabel(item) {
+      const raw = item?.university;
+      if (!raw || normalizeKey(raw) === "general" || normalizeKey(raw) === "all") {
+        return "عام";
+      }
+      const found = findUniversityByParam(raw);
+      return found ? found.name : String(raw);
+    }
+
+    function applyUniversityTheme(uni) {
+      activeUniversity = uni || FALLBACK_UNIVERSITIES[0];
+      const accent = activeUniversity.accent || "#1d4ed8";
+      document.documentElement.style.setProperty("--primary", accent);
+      document.documentElement.style.setProperty(
+        "--uni-soft",
+        `color-mix(in srgb, ${accent} 10%, #ffffff)`
+      );
+
+      uniBanner.textContent = activeUniversity.name;
+      if (activeUniversity.id === "general") {
+        pageTitle.textContent = "باحث التجميعات والحل الذكي";
+        document.title = "بنك التجميعات والحل الذكي وفيديوهات الشرح";
+        uniStatus.textContent = "يتم عرض المحتوى العام والمتاح لجميع الجامعات.";
+      } else {
+        pageTitle.textContent = `منصة ${activeUniversity.name}`;
+        document.title = `${activeUniversity.name} — بنك التجميعات والحل الذكي`;
+        uniStatus.textContent = `الواجهة مخصصة لطلاب ${activeUniversity.name} (الرمز: ${activeUniversity.shortName || activeUniversity.id}).`;
+      }
+
+      pageSubtitle.textContent =
+        activeUniversity.tagline ||
+        "ابحث في أسئلة التجميعات، اكتب سؤالك، ارفع صورة سؤال، أو شاهد فيديوهات شرح المواد";
+
+      universitySelect.value = activeUniversity.id;
+      try {
+        localStorage.setItem(UNI_STORAGE_KEY, activeUniversity.id);
+      } catch {}
+
+      updateQuestionsStatusCount();
+      populateSubjects();
+      renderVideos();
+    }
+
+    function renderUniversitiesSelect() {
+      universitySelect.innerHTML = universitiesList
+        .map(u => `<option value="${escapeAttr(u.id)}">${escapeHtml(u.name)}</option>`)
+        .join("");
+      universitySelect.value = activeUniversity.id;
+    }
+
+    async function loadUniversities() {
+      try {
+        const res = await fetch("./universities.json");
+        if (res.ok) {
+          const data = await res.json();
+          const loaded = Array.isArray(data) ? data : (data.universities || []);
+          if (loaded.length) {
+            const hasGeneral = loaded.some(u => normalizeKey(u.id) === "general");
+            universitiesList = hasGeneral ? loaded : [FALLBACK_UNIVERSITIES[0], ...loaded];
+          }
+        }
+      } catch {
+        universitiesList = [...FALLBACK_UNIVERSITIES];
+      }
+
+      renderUniversitiesSelect();
+
+      const params = new URLSearchParams(window.location.search);
+      const urlUni = params.get("uni") || params.get("university");
+      let savedUni = null;
+      try {
+        savedUni = localStorage.getItem(UNI_STORAGE_KEY);
+      } catch {}
+
+      const initialUni =
+        findUniversityByParam(urlUni) ||
+        findUniversityByParam(savedUni) ||
+        universitiesList[0];
+
+      applyUniversityTheme(initialUni);
+    }
+
+    function getScopedQuestions() {
+      return questionsBank.filter(matchesActiveUniversity);
+    }
+
+    function getScopedVideos() {
+      return videosBank.filter(matchesActiveUniversity);
+    }
+
+    function updateQuestionsStatusCount() {
+      if (!questionsBank.length) return;
+      const scoped = getScopedQuestions();
+      searchStatus.textContent =
+        activeUniversity.id === "general"
+          ? `تم تحميل ${questionsBank.length} سؤالاً من التجميعات.`
+          : `متاح ${scoped.length} سؤالاً ضمن نطاق ${activeUniversity.name} (من أصل ${questionsBank.length}).`;
+    }
+
     async function loadQuestionsBank() {
       try {
         const res = await fetch("./questions_bank.json");
         if (!res.ok) throw new Error("لم يتم العثور على questions_bank.json");
         const data = await res.json();
         questionsBank = Array.isArray(data) ? data : (data.questions || []);
-        searchStatus.textContent = `تم تحميل ${questionsBank.length} سؤالاً من التجميعات.`;
+        updateQuestionsStatusCount();
       } catch {
         searchStatus.textContent = "ملاحظة: أضف ملف questions_bank.json بجانب الصفحة لتفعيل البحث المباشر، ويمكنك الحل بالذكاء الاصطناعي مباشرة.";
       }
     }
 
     function populateSubjects() {
+      const scopedVideos = getScopedVideos();
       const currentVal = subjectFilter.value;
       const subjects = Array.from(
-        new Set(videosBank.map(v => (v.subject || "عام").trim()).filter(Boolean))
+        new Set(scopedVideos.map(v => (v.subject || "عام").trim()).filter(Boolean))
       );
       subjectFilter.innerHTML = `<option value="ALL">كل المواد</option>` +
         subjects.map(sub => `<option value="${escapeAttr(sub)}">${escapeHtml(sub)}</option>`).join("");
       if (subjects.includes(currentVal)) {
         subjectFilter.value = currentVal;
+      } else {
+        subjectFilter.value = "ALL";
       }
     }
 
     function renderVideos() {
       const selectedSubject = subjectFilter.value;
       const query = videoSearchInput.value.trim().toLowerCase();
+      const scopedVideos = getScopedVideos();
 
-      const filtered = videosBank.filter(v => {
+      const filtered = scopedVideos.filter(v => {
         const sub = (v.subject || "عام").trim();
         const matchesSubject = selectedSubject === "ALL" || sub === selectedSubject;
         const matchesText =
@@ -340,7 +583,7 @@
       });
 
       if (!filtered.length) {
-        videoStatus.textContent = "لا توجد فيديوهات مطابقة للبحث أو المادة المختارة حالياً.";
+        videoStatus.textContent = "لا توجد فيديوهات مطابقة للبحث أو المادة أو الجامعة المختارة حالياً.";
         videoList.innerHTML = "";
         return;
       }
@@ -356,6 +599,7 @@
         return `
           <div class="video-card">
             <span class="badge badge-video">${escapeHtml(v.subject || "شرح مادة")}</span>
+            <span class="badge badge-uni">${escapeHtml(getUniversityBadgeLabel(v))}</span>
             <div class="video-title">${escapeHtml(v.title || "درس بدون عنوان")}</div>
             ${v.description ? `<div class="video-desc">${escapeHtml(v.description)}</div>` : ""}
             ${playerHtml}
@@ -404,13 +648,18 @@
     }
 
     async function callSolverApi(payload) {
+      const enrichedPayload = {
+        ...payload,
+        university: activeUniversity?.id !== "general" ? activeUniversity?.name : undefined
+      };
+
       const res = await fetch("/api/solve-question", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Accept": "application/json"
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(enrichedPayload)
       });
 
       if (!res.headers.get("content-type")?.toLowerCase().includes("application/json")) {
@@ -472,7 +721,8 @@
         return;
       }
 
-      const matches = questionsBank.filter(q =>
+      const scopedQuestions = getScopedQuestions();
+      const matches = scopedQuestions.filter(q =>
         (q.question || "").toLowerCase().includes(qLower) ||
         (q.answer || "").toLowerCase().includes(qLower) ||
         (Array.isArray(q.options) && q.options.some(o => String(o).toLowerCase().includes(qLower)))
@@ -500,6 +750,7 @@
         return `
           <div class="result-item">
             <span class="badge badge-bank">من التجميعات</span>
+            <span class="badge badge-uni">${escapeHtml(getUniversityBadgeLabel(item))}</span>
             <div><strong>السؤال:</strong> ${escapeHtml(item.question)}</div>
             ${optionsHtml}
             <div style="margin-top: 8px;"><strong>الإجابة:</strong> ${escapeHtml(item.answer || "غير متوفرة")}</div>
@@ -508,6 +759,15 @@
         `;
       }).join("");
     }
+
+    universitySelect.addEventListener("change", () => {
+      const chosen = universitiesList.find(u => u.id === universitySelect.value) || FALLBACK_UNIVERSITIES[0];
+      applyUniversityTheme(chosen);
+    });
+
+    resetUniBtn.addEventListener("click", () => {
+      applyUniversityTheme(FALLBACK_UNIVERSITIES[0]);
+    });
 
     searchBtn.addEventListener("click", handleTextSearch);
     solveTextBtn.addEventListener("click", handleSolveText);
@@ -566,8 +826,10 @@
       }
     });
 
-    loadQuestionsBank();
-    loadVideosBank();
+    (async function initApp() {
+      await loadUniversities();
+      await Promise.all([loadQuestionsBank(), loadVideosBank()]);
+    })();
   </script>
 </body>
 </html>
