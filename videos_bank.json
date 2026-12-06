@@ -1,1 +1,17 @@
+[
+  {
+    "id": "vid-1",
+    "subject": "فلك عام",
+    "title": "شرح طبقات الغلاف الجوي والستراتوسفير",
+    "description": "مراجعة شاملة لأهم الفروق بين الطبقات وأسئلة الاختبارات المتكررة.",
+    "videoUrl": "https://example.com/videos/atmosphere-stratosphere.mp4"
+  },
+  {
+    "id": "vid-2",
+    "subject": "النحو",
+    "title": "قواعد الإعراب الأساسية وأمثلة تطبيقية",
+    "description": "شرح مبسط مع تطبيق عملي على نماذج أسئلة الجامعات.",
+    "videoUrl": "https://example.com/videos/arabic-grammar-basics.mp4"
+  }
+]
 
