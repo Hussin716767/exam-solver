@@ -16,6 +16,9 @@
       --border: #e2e8f0;
       --success: #15803d;
       --success-bg: #dcfce7;
+      --warning: #92400e;
+      --warning-bg: #fef3c7;
+      --warning-border: #f59e0b;
       --danger: #b91c1c;
       --danger-bg: #fee2e2;
     }
@@ -98,6 +101,53 @@
       max-width: 960px;
       margin: -1.1rem auto 2.5rem;
       padding: 0 1rem;
+    }
+
+    .status-banner {
+      background: var(--warning-bg);
+      color: var(--warning);
+      border: 1px solid var(--warning-border);
+      border-radius: 12px;
+      padding: 0.8rem 1rem;
+      margin-bottom: 0.9rem;
+      font-size: 0.92rem;
+      font-weight: 600;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+
+    .status-banner.free-mode {
+      background: var(--success-bg);
+      color: var(--success);
+      border-color: #86efac;
+    }
+
+    .activation-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.1rem;
+      margin-bottom: 1rem;
+      display: none;
+    }
+
+    .activation-box.visible {
+      display: block;
+    }
+
+    .activation-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      margin-top: 0.6rem;
+    }
+
+    .activation-row input {
+      flex: 1;
+      min-width: 210px;
     }
 
     .tabs {
@@ -379,6 +429,12 @@
       color: var(--text);
     }
 
+    .stats-note {
+      margin-top: 0.35rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
     @media (max-width: 600px) {
       header h1 {
         font-size: 1.42rem;
@@ -405,6 +461,25 @@
   </header>
 
   <main class="container">
+    <!-- شريط الإشعار بحالة المنصة (فترة مجانية أو اشتراك) -->
+    <div id="statusBanner" class="status-banner free-mode" role="status">
+      <span id="statusBannerText">المنصة متاحة حالياً في فترة مجانية مفتوحة لجميع الطلاب.</span>
+      <span id="subscriptionBadge"></span>
+    </div>
+
+    <!-- صندوق التفعيل عند تفعيل وضع الاشتراك -->
+    <div id="activationBox" class="activation-box">
+      <strong>تفعيل اشتراك المنصة (لمدة شهر أو سنة)</strong>
+      <p style="font-size: 0.9rem; color: var(--muted); margin-top: 0.25rem;">
+        أدخل كود التفعيل الخاص بك أو افتح الرابط المرسل لك بعد الاشتراك لمتابعة استخدام المحلل الذكي.
+      </p>
+      <div class="activation-row">
+        <input type="text" id="activationCodeInput" placeholder="أدخل كود التفعيل هنا..." />
+        <button class="btn" id="activateBtn" type="button">تفعيل الاشتراك</button>
+      </div>
+      <div id="activationMsg" style="font-size: 0.88rem; margin-top: 0.5rem;"></div>
+    </div>
+
     <nav class="tabs" aria-label="أقسام المنصة">
       <button class="tab-btn active" data-tab="solver">المحلل الذكي</button>
       <button class="tab-btn" data-tab="bank">بنك التجميعات</button>
@@ -461,9 +536,30 @@
   <footer>
     <div>منصة صديق الطالب الجامعي &copy; 2026</div>
     <div class="supervision-note">إشراف ومتابعة: أ/ حسين وبمشاركة نخبة من الزملاء المتخصصين لضمان جودة التجميعات ودقة الشروحات.</div>
+    <div id="localStatsLine" class="stats-note"></div>
   </footer>
 
   <script>
+    // إعدادات التحكم السريع بالمنصة:
+    // غيّر mode إلى "paid" عندما تريد إغلاق الفترة المجانية وتشغيل نظام الأكواد/الاشتراك
+    // ضع رابط Google Apps Script أو Webhook هنا لحفظ أعداد الدخول والحلول مركزياً
+    const PLATFORM_CONFIG = {
+      mode: "free", // "free" | "paid"
+      freeBannerText: "تنويه: المنصة متاحة حالياً بفترة مجانية لجميع الطلاب للاستفادة من التجميعات والمحلل الذكي.",
+      paidBannerText: "تنويه: انتهت الفترة المجانية وأصبحت المنصة متاحة للمشتركين فقط (اشتراك شهري أو سنوي).",
+      analyticsWebhookUrl: "" // مثال: "https://script.google.com/macros/s/XXXX/exec"
+    };
+
+    // مفاتيح تجريبية/أولية للتفعيل (المدة بالأيام: 30 للشهر، 365 للسنة)
+    const ACCESS_CODES = {
+      "STU-MONTH-2026": { days: 30, label: "اشتراك شهري" },
+      "STU-YEAR-2026": { days: 365, label: "اشتراك سنوي" }
+    };
+
+    const STORAGE_SUB_KEY = "student_friend_sub_v1";
+    const STORAGE_STATS_KEY = "student_friend_local_stats_v1";
+    const SESSION_VISIT_KEY = "student_friend_session_visited_v1";
+
     let universitiesData = [];
     let questionsData = [];
     let videosData = [];
@@ -476,6 +572,14 @@
     const tabBtns = document.querySelectorAll(".tab-btn");
     const sections = document.querySelectorAll(".section");
 
+    const statusBanner = document.getElementById("statusBanner");
+    const statusBannerText = document.getElementById("statusBannerText");
+    const subscriptionBadge = document.getElementById("subscriptionBadge");
+    const activationBox = document.getElementById("activationBox");
+    const activationCodeInput = document.getElementById("activationCodeInput");
+    const activateBtn = document.getElementById("activateBtn");
+    const activationMsg = document.getElementById("activationMsg");
+
     const questionInput = document.getElementById("questionInput");
     const imageInput = document.getElementById("imageInput");
     const imagePreviewWrap = document.getElementById("imagePreviewWrap");
@@ -487,6 +591,154 @@
     const searchBankInput = document.getElementById("searchBankInput");
     const questionsList = document.getElementById("questionsList");
     const videosList = document.getElementById("videosList");
+    const localStatsLine = document.getElementById("localStatsLine");
+
+    // --- متابعة أعداد الطلاب الذين يدخلون المنصة ويحلون ---
+    function readLocalStats() {
+      try {
+        const raw = localStorage.getItem(STORAGE_STATS_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return {
+          visits: Number(parsed.visits) || 0,
+          solves: Number(parsed.solves) || 0
+        };
+      } catch {
+        return { visits: 0, solves: 0 };
+      }
+    }
+
+    function updateLocalStatsDisplay() {
+      if (!localStatsLine) return;
+      const stats = readLocalStats();
+      localStatsLine.textContent = `سجل هذا المتصفح: ${stats.visits} زيارة — ${stats.solves} عملية حل`;
+    }
+
+    function trackEvent(eventName, extra = {}) {
+      const stats = readLocalStats();
+      if (eventName === "visit") stats.visits += 1;
+      if (eventName === "solve") stats.solves += 1;
+      localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(stats));
+      updateLocalStatsDisplay();
+
+      const payload = {
+        event: eventName,
+        mode: PLATFORM_CONFIG.mode,
+        university: selectedUniversity,
+        timestamp: new Date().toISOString(),
+        ...extra
+      };
+
+      if (PLATFORM_CONFIG.analyticsWebhookUrl) {
+        try {
+          fetch(PLATFORM_CONFIG.analyticsWebhookUrl, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          }).catch(() => {});
+        } catch {}
+      }
+    }
+
+    function trackSessionVisitOnce() {
+      try {
+        if (!sessionStorage.getItem(SESSION_VISIT_KEY)) {
+          sessionStorage.setItem(SESSION_VISIT_KEY, "1");
+          trackEvent("visit");
+        } else {
+          updateLocalStatsDisplay();
+        }
+      } catch {
+        updateLocalStatsDisplay();
+      }
+    }
+    // ---------------------------------------------------------
+
+    function getSavedSubscription() {
+      try {
+        const raw = localStorage.getItem(STORAGE_SUB_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed.expiresAt || Date.now() > Number(parsed.expiresAt)) {
+          localStorage.removeItem(STORAGE_SUB_KEY);
+          return null;
+        }
+        return parsed;
+      } catch {
+        return null;
+      }
+    }
+
+    function activateCode(rawCode) {
+      const normalized = String(rawCode || "").trim().toUpperCase();
+      const rule = ACCESS_CODES[normalized];
+      if (!rule) {
+        return { ok: false, message: "كود التفعيل غير صحيح أو غير معتمد." };
+      }
+
+      const expiresAt = Date.now() + rule.days * 24 * 60 * 60 * 1000;
+      const payload = {
+        code: normalized,
+        label: rule.label,
+        expiresAt
+      };
+      localStorage.setItem(STORAGE_SUB_KEY, JSON.stringify(payload));
+      return { ok: true, message: `تم التفعيل بنجاح (${rule.label}).` };
+    }
+
+    function hasActiveAccess() {
+      if (PLATFORM_CONFIG.mode === "free") return true;
+      return Boolean(getSavedSubscription());
+    }
+
+    function renderAccessState() {
+      const sub = getSavedSubscription();
+
+      if (PLATFORM_CONFIG.mode === "free") {
+        statusBanner.className = "status-banner free-mode";
+        statusBannerText.textContent = PLATFORM_CONFIG.freeBannerText;
+        subscriptionBadge.textContent = sub ? `مفعّل: ${sub.label}` : "وصول مجاني";
+        activationBox.classList.remove("visible");
+        return;
+      }
+
+      statusBanner.className = "status-banner";
+      statusBannerText.textContent = PLATFORM_CONFIG.paidBannerText;
+
+      if (sub) {
+        const remainingDays = Math.max(1, Math.ceil((sub.expiresAt - Date.now()) / (24 * 60 * 60 * 1000)));
+        subscriptionBadge.textContent = `${sub.label} — متبقي ${remainingDays} يوم`;
+        activationBox.classList.remove("visible");
+      } else {
+        subscriptionBadge.textContent = "بانتظار التفعيل";
+        activationBox.classList.add("visible");
+      }
+    }
+
+    function checkUrlCode() {
+      const params = new URLSearchParams(window.location.search);
+      const urlCode = params.get("code");
+      if (urlCode) {
+        const result = activateCode(urlCode);
+        if (result.ok) {
+          activationMsg.style.color = "var(--success)";
+          activationMsg.textContent = result.message;
+        }
+      }
+    }
+
+    activateBtn.addEventListener("click", () => {
+      const res = activateCode(activationCodeInput.value);
+      if (res.ok) {
+        activationMsg.style.color = "var(--success)";
+        activationMsg.textContent = res.message;
+        activationCodeInput.value = "";
+        renderAccessState();
+      } else {
+        activationMsg.style.color = "var(--danger)";
+        activationMsg.textContent = res.message;
+      }
+    });
 
     // التبديل بين التبويبات
     tabBtns.forEach((btn) => {
@@ -673,8 +925,15 @@
       answerBox.innerHTML = "";
     });
 
-    // إرسال السؤال للمحلل الذكي
+    // إرسال السؤال للمحلل الذكي وتسجيل عملية الحل الناجحة
     solveBtn.addEventListener("click", async () => {
+      if (!hasActiveAccess()) {
+        activationBox.classList.add("visible");
+        answerBox.className = "answer-box visible error";
+        answerBox.textContent = "يرجى إدخال كود اشتراك ساري المفعول لاستخدام المحلل الذكي.";
+        return;
+      }
+
       const question = questionInput.value.trim();
       if (!question && !selectedImageBase64) {
         answerBox.className = "answer-box visible error";
@@ -717,6 +976,11 @@
           answerBox.appendChild(document.createElement("br"));
           answerBox.appendChild(badge);
         }
+
+        trackEvent("solve", {
+          matchedFromBank: Boolean(data.matchedFromBank),
+          hasImage: Boolean(selectedImageBase64)
+        });
       } catch (err) {
         answerBox.className = "answer-box visible error";
         answerBox.textContent = err.message || "حدث خطأ غير متوقع أثناء الاتصال بالخادم.";
@@ -731,6 +995,10 @@
 
     // التهيئة عند فتح الصفحة
     async function init() {
+      checkUrlCode();
+      renderAccessState();
+      trackSessionVisitOnce();
+
       const [unis, questions, videos] = await Promise.all([
         fetchJsonSafe("universities.json"),
         fetchJsonSafe("questions_bank.json"),
@@ -756,4 +1024,3 @@
   </script>
 </body>
 </html>
- 
