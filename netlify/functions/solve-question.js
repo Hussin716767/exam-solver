@@ -122,10 +122,10 @@ export default async (req) => {
       matchedFromBank: matchedItems.length > 0,
       matchesCount: matchedItems.length,
     });
-  } catch (err) {
-    const status = Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599
-      ? err.status
-      : 500;
-    return json({ error: "تعذر حل السؤال حاليًا. حاول مرة أخرى لاحقًا." }, status);
-  }
-};
+    } catch (err) {
+  const status = Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599
+    ? err.status
+    : 500;
+  const details = err?.message || String(err);
+  return json({ error: `تعذر حل السؤال حاليًا (${details}). حاول مرة أخرى لاحقًا.` }, status);
+}
