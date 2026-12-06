@@ -111,7 +111,8 @@ export default async (req) => {
 
     const ai = new GoogleGenAI({});
     const result = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
+      model: "gemini-2.5-flash",
+
       contents: [{ role: "user", parts }],
     });
 
